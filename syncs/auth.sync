@@ -1,0 +1,365 @@
+# Validate password on registration request
+sync ValidateRegistrationPassword
+when {
+    Web/request: [
+        method: "register" ;
+        password: ?password
+    ] => [ request: ?request ]
+}
+then { Password/validate: [ password: ?password ] }
+
+# Only register user if password is valid
+sync Registration
+when {
+    Web/request: [
+        method: "register" ;
+        username: ?username ; 
+        email: ?email ;
+        password: ?password
+    ] => []
+    Password/validate: [ password: ?password ] => [ valid: true ]
+}
+where { bind ( uuid() as ?user ) }
+then { User/register: [ user: ?user ; name: ?username ; email: ?email ] }
+
+# Handle password validation failure
+sync PasswordValidationError
+when {
+    Web/request: [] => [ request: ?request ]
+    Password/validate: [ password: ?password ] => [ valid: false ]
+}
+then { Web/respond: [ request: ?request ; error: "Password does not meet security requirements" ; code: 422 ] }
+        
+
+# User registration error is a validation error with code 422
+sync RegistrationError
+when {
+    Web/request: [] => [ request: ?request ]
+    User/register: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+
+# Set new password after user successfully registers
+sync NewPassword
+when { 
+    Web/request: [ method: "register" ; password: ?password ] => []
+    User/register: [] => [ user: ?user ] 
+}
+then { Password/set: [ user: ?user ; password: ?password ] }
+
+
+# Password error is also validation error
+sync PasswordError
+when { 
+    Web/request: [] => [ request: ?request ]
+    Password/set: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+
+# Create default profile for each new user
+sync DefaultProfile
+when { User/register: [] => [ user: ?user ] }
+where { bind ( uuid() as ?profile ) }
+then { Profile/register: [ profile: ?profile ; user: ?user ] }
+
+
+# Create a JWT token for each new user 
+sync NewUserToken
+when { User/register: [] => [ user: ?user ] }
+then { JWT/generate: [ user: ?user ] }
+
+
+# After registration request, when new user, profile, and token are created, respond with the User format of RealWorld
+sync RegistrationResponse
+when {
+    Web/request: [ method: "register" ] => [ request: ?request ]
+    User/register: [] => [ user: ?user ]
+    Profile/register: [] => [ profile: ?profile ]
+    Password/set: [] => [ user: ?user ]
+    JWT/generate: [] => []
+}
+where {
+    User: { ?user name: ?username ; email: ?email }
+    Profile: { ?profile bio: ?bio ; image: ?image }
+    JWT: { ?user token: ?token }
+}
+then {
+    Web/respond: [ 
+        request: ?request ;
+        body: [ 
+            user: [ 
+                username: ?username ;
+                email: ?email ;
+                bio: ?bio ;
+                image: ?image ;
+                token: ?token 
+            ] 
+        ] 
+    ]
+}
+
+
+# Login request - find the user by email
+sync LoginFindUser
+when {
+    Web/request: [
+        method: "login" ;
+        email: ?email ;
+        password: ?password
+    ] => [ request: ?request ]
+}
+where {
+    User: { ?user email: ?email }
+}
+then { Password/check: [ user: ?user ; password: ?password ] }
+
+
+# If password check fails, respond with error
+sync LoginPasswordError
+when {
+    Web/request: [
+        method: "login"
+    ] => [ request: ?request ]
+    Password/check: [] => [ valid: false ]
+}
+then { Web/respond: [ request: ?request ; error: "Invalid email or password" ; code: 401 ] }
+
+
+# If password check returns an error (user not found), respond with error
+sync LoginPasswordCheckError
+when {
+    Web/request: [
+        method: "login"
+    ] => [ request: ?request ]
+    Password/check: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 401 ] }
+
+
+# If password check succeeds, generate JWT token
+sync LoginGenerateToken
+when {
+    Web/request: [
+        method: "login"
+    ] => []
+    Password/check: [ user: ?user ] => [ valid: true ]
+}
+then { JWT/generate: [ user: ?user ] }
+
+
+# Finally, respond with user info after successful login
+sync LoginResponse
+when {
+    Web/request: [ method: "login" ] => [ request: ?request ]
+    Password/check: [ user: ?user ] => [ valid: true ]
+    JWT/generate: [] => [ token: ?token ]
+}
+where {
+    User: { ?user name: ?username ; email: ?email }
+    Profile: { ?user profile: ?profile }
+    Profile: { ?profile bio: ?bio ; image: ?image }
+}
+then {
+    Web/respond: [ 
+        request: ?request ;
+        body: [ 
+            user: [ 
+                username: ?username ;
+                email: ?email ;
+                bio: ?bio ;
+                image: ?image ;
+                token: ?token 
+            ] 
+        ] 
+    ]
+}
+
+
+# Authenticate the user update request using JWT token
+sync UserUpdateAuthenticate
+when {
+    Web/request: [
+        method: "user_update" ;
+        token: ?token
+    ] => [ request: ?request ]
+}
+then { JWT/verify: [ token: ?token ] }
+
+# Handle JWT verification error
+sync UserUpdateAuthError
+when {
+    Web/request: [
+        method: "user_update"
+    ] => [ request: ?request ]
+    JWT/verify: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 401 ] }
+
+# Update username if provided
+sync UserUpdateName
+when {
+    Web/request: [
+        method: "user_update" ;
+        username: ?username
+    ] => []
+    JWT/verify: [ token: ?token ] => [ user: ?user ]
+}
+then { User/update: [ user: ?user ; name: ?username ] }
+
+# Update email if provided
+sync UserUpdateEmail
+when {
+    Web/request: [
+        method: "user_update" ;
+        email: ?email
+    ] => []
+    JWT/verify: [ token: ?token ] => [ user: ?user ]
+}
+then { User/update: [ user: ?user ; email: ?email ] }
+
+# Update password if provided
+sync UserUpdatePassword
+when {
+    Web/request: [
+        method: "user_update" ;
+        password: ?password
+    ] => []
+    JWT/verify: [ token: ?token ] => [ user: ?user ]
+}
+then { Password/update: [ user: ?user ; password: ?password ] }
+
+# Update bio if provided
+sync UserUpdateBio
+when {
+    Web/request: [
+        method: "user_update" ;
+        bio: ?bio
+    ] => []
+    JWT/verify: [ token: ?token ] => [ user: ?user ]
+}
+where {
+    Profile: { ?user profile: ?profile }
+}
+then { Profile/update: [ profile: ?profile ; bio: ?bio ] }
+
+# Update image if provided
+sync UserUpdateImage
+when {
+    Web/request: [
+        method: "user_update" ;
+        image: ?image
+    ] => []
+    JWT/verify: [ token: ?token ] => [ user: ?user ]
+}
+where {
+    Profile: { ?user profile: ?profile }
+}
+then { Profile/update: [ profile: ?profile ; image: ?image ] }
+
+# Handle username or email update error
+sync UserUpdateFieldError
+when {
+    Web/request: [
+        method: "user_update"
+    ] => [ request: ?request ]
+    User/update: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+# Handle password update error
+sync UserUpdatePasswordError
+when {
+    Web/request: [
+        method: "user_update"
+    ] => [ request: ?request ]
+    Password/update: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+# Handle profile update errors
+sync UserUpdateProfileError
+when {
+    Web/request: [
+        method: "user_update"
+    ] => [ request: ?request ]
+    Profile/update: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+
+# Final response with updated user information
+sync UserUpdateResponse
+when {
+    Web/request: [
+        method: "user_update"
+    ] => [ request: ?request ]
+    JWT/verify: [ token: ?token ] => [ user: ?user ]
+}
+where {
+    User: { ?user name: ?username ; email: ?email }
+    Profile: { ?user profile: ?profile . ?profile bio: ?bio ; image: ?image }
+}
+then {
+    Web/respond: [ 
+        request: ?request ;
+        body: [ 
+            user: [
+                username: ?username ;
+                email: ?email ;
+                bio: ?bio ;
+                image: ?image ;
+                token: ?token
+            ]
+        ]
+    ]
+}
+
+# Authenticate the get user request using JWT token
+sync GetUserAuthenticate
+when {
+    Web/request: [
+        method: "get_user" ;
+        token: ?token
+    ] => [ request: ?request ]
+}
+then { JWT/verify: [ token: ?token ] }
+
+# Handle JWT verification error
+sync GetUserAuthError
+when {
+    Web/request: [
+        method: "get_user"
+    ] => [ request: ?request ]
+    JWT/verify: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 401 ] }
+
+# Response with user information
+sync GetUserResponse
+when {
+    Web/request: [
+        method: "get_user"
+    ] => [ request: ?request ]
+    JWT/verify: [ token: ?token ] => [ user: ?user ]
+}
+where {
+    User: { ?user name: ?username ; email: ?email }
+    Profile: { ?user profile: ?profile }
+    Profile: { ?profile bio: ?bio ; image: ?image }
+}
+then {
+    Web/respond: [ 
+        request: ?request ;
+        body: [ 
+            user: [
+                username: ?username ;
+                email: ?email ;
+                bio: ?bio ;
+                image: ?image ;
+                token: ?token
+            ]
+        ]
+    ]
+}

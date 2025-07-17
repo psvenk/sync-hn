@@ -1,0 +1,81 @@
+# User registration request
+sync Registration
+when {
+    Web/request: [
+        method: "register" ;
+        username: ?username ; 
+        email: ?email
+    ] => []
+}
+where { bind ( uuid() as ?user ) }
+then { User/register: [ user: ?user ; name: ?username ; email: ?email ] }
+        
+
+# User registration error is a validation error with code 422
+sync RegistrationError
+when {
+    Web/request: [] => [ request: ?request ]
+    User/register: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+
+# Set new password after user successfully registers
+sync NewPassword
+when { 
+    Web/request: [ method: "register" ; password: ?password ] => []
+    User/register: [] => [ user: ?user ] 
+}
+then { Password/set: [ user: ?user ; password: ?password ] }
+
+
+# Password error is also validation error
+sync PasswordError
+when { 
+    Web/request: [] => [ request: ?request ]
+    Password/set: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+
+# Create default profile for each new user
+sync DefaultProfile
+when { User/register: [] => [ user: ?user ] }
+where { bind ( uuid() as ?profile ) }
+then { Profile/register: [ profile: ?profile ; user: ?user ] }
+
+
+# Create a JWT token for each new user 
+sync NewUserToken
+when { User/register: [] => [ user: ?user ] }
+then { JWT/generate: [ user: ?user ] }
+
+
+# After registration request, when new user, profile, and token are created, respond with the User format of RealWorld
+sync RegistrationResponse
+when {
+    Web/request: [ method: "register" ] => [ request: ?request ]
+    User/register: [] => [ user: ?user ]
+    Profile/register: [] => [ profile: ?profile ]
+    Password/set: [] => [ user: ?user ]
+    JWT/generate: [] => []
+}
+where {
+    User: { ?user name: ?username ; email: ?email }
+    Profile: { ?profile bio: ?bio ; image: ?image }
+    JWT: { ?user token: ?token }
+}
+then {
+    Web/respond: [ 
+        request: ?request ;
+        body: [ 
+            user: [ 
+                username: ?username ;
+                email: ?email ;
+                bio: ?bio ;
+                image: ?image ;
+                token: ?token 
+            ] 
+        ] 
+    ]
+}
