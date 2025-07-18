@@ -238,6 +238,18 @@ ${sync.where.result.trim().slice(0, -1)}
         // ${missing_bindings}}`;
         // console.log(q);
         // console.log(bindings.toString());
+        // Add IRI prefix to binding values as appropriate
+        bindings = bindings.map((term, variable) => {
+            const match = sync.where.result.match(`concept:(\\w+) { \\?${variable.value}`);
+            if (match !== null) {
+                const concept = match[1];
+                console.log(`VALUE: ${term.value}`);
+                const newValue = `${this.conceptIRI}${concept}/${term.value}`;
+                console.log(`NEW VALUE: ${newValue}`);
+                return df.namedNode(newValue);
+            }
+            return term;
+        });
         const stream = await this.engine.queryBindings(q, {
             initialBindings: bindings,
             sources: [this.store],
@@ -343,7 +355,7 @@ WHERE { }
         const framed = await jsonld.frame(j, frame);
         // console.log(framed);
         // const { "@id": _, ...input } = framed.input;
-        const input = removeIds(framed.input);
+        const input = this.removeIds(framed.input);
         console.log(`Called: ${concept}/${name}`);
         console.log("input: ", input);
         // Invoke concept
@@ -353,6 +365,22 @@ WHERE { }
         // console.log(record);
         await this.called(record);
         // this.check();
+    }
+    removeIds(obj: jsonld.JsonLdDocument): jsonld.JsonLdDocument {
+        if (Array.isArray(obj)) {
+            return obj.map(this.removeIds);
+        } else if (obj && typeof obj === "object") {
+            const result: { [key: string]: unknown } = {};
+            for (const [key, value] of Object.entries(obj)) {
+                if (key !== "@id") {
+                    result[key] = this.removeIds(value);
+                }
+            }
+            return result;
+        } else if (typeof obj === "string" && obj.includes(this.conceptIRI)) {
+            return obj.split("/").at(-1);
+        }
+        return obj;
     }
     async callAction(concept: string, name: string, input: unknown) {
         const c = this.concepts.get(concept);
@@ -400,21 +428,6 @@ WHERE { }
             this.genericParams.set(k, v);
         }
     }
-}
-
-function removeIds(obj: jsonld.JsonLdDocument): jsonld.JsonLdDocument {
-    if (Array.isArray(obj)) {
-        return obj.map(removeIds);
-    } else if (obj && typeof obj === "object") {
-        const result: { [key: string]: unknown } = {};
-        for (const [key, value] of Object.entries(obj)) {
-            if (key !== "@id") {
-                result[key] = removeIds(value);
-            }
-        }
-        return result;
-    }
-    return obj;
 }
 
 function serializeToTurtle(store) {
