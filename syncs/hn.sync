@@ -1,0 +1,116 @@
+## User Registration and Authentication
+
+# User registration request
+sync UserRegistrationUser
+when {
+    Web/request: [
+        method: "register" ;
+        username: ?username ;
+        password: ?password
+    ] => []
+}
+where { bind ( uuid() as ?user ) }
+then { 
+    User/register: [ user: ?user ; username: ?username ]
+}
+
+sync UserRegistrationPasswordAuthentication
+when {
+    Web/request: [
+        method: "register" ;
+        username: ?username ;
+        password: ?password
+    ] => []
+    User/register: [ username: ?username ] => [ user: ?user ]
+}
+then { 
+    PasswordAuthentication/register: [ user: ?user ; password: ?password ]
+}
+
+# User registration success response
+sync UserRegistrationSuccess
+when {
+    Web/request: [ method: "register" ] => []
+    User/register: [] => [ user: ?user ]
+    PasswordAuthentication/register: [] => [ user: ?user ]
+}
+then { 
+    Karma/update: [ user: ?user ; delta: 0 ]
+}
+
+sync UserRegistrationResponse
+when {
+    Web/request: [ method: "register" ; username: ?username ] => [ request: ?request ]
+    User/register: [] => [ user: ?user ]
+    PasswordAuthentication/register: [] => [ user: ?user ]
+    Karma/update: [] => [ user: ?user ]
+}
+then { 
+    Web/respond: [ request: ?request ; body: [ user: [ username: ?username ] ] ; code: 201 ]
+}
+
+# User registration error response
+sync UserRegistrationError
+when {
+    Web/request: [ method: "register" ] => [ request: ?request ]
+    User/register: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+# Password registration error response
+sync PasswordRegistrationError
+when {
+    Web/request: [ method: "register" ] => [ request: ?request ]
+    PasswordAuthentication/register: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 422 ] }
+
+# User login request
+sync UserLogin
+when {
+    Web/request: [
+        method: "login" ;
+        username: ?username ;
+        password: ?password
+    ] => []
+}
+where { 
+    User: { ?user username: ?username }
+}
+then { PasswordAuthentication/authenticate: [ user: ?user ; password: ?password ] }
+
+# User login success - create session
+sync UserLoginSuccess
+when {
+    Web/request: [ method: "login" ] => []
+    PasswordAuthentication/authenticate: [] => [ user: ?user ]
+}
+where { 
+    bind ( (now() + "P30D"^^xsd:duration) as ?expiry )
+}
+then { Session/create: [ user: ?user ; expiry: ?expiry ] }
+
+# User login response
+sync UserLoginResponse
+when {
+    Web/request: [ method: "login" ; username: ?username ] => [ request: ?request ]
+    Session/create: [ user: ?user ] => []
+}
+then { 
+    Web/respond: [ 
+        request: ?request ; 
+        body: [ user: [ username: ?username ] ; loggedIn: "true" ] ; 
+        # session: ?session ;
+        code: 200 
+    ]
+}
+# issues: (a) matching against ?user in where clause doesn't work (but matching against ?username does)
+#         (b) Session/create in when clause means sync doesn't run for some reason
+
+# User login error response
+sync UserLoginError
+when {
+    Web/request: [ method: "login" ] => [ request: ?request ]
+    PasswordAuthentication/authenticate: [] => [ error: ?error ]
+}
+then { Web/respond: [ request: ?request ; error: ?error ; code: 401 ] }

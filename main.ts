@@ -21,6 +21,23 @@ function getToken(ctx: Context) {
     return header.slice("Token ".length);
 }
 
+app.get("/register", async (ctx) => {
+    const response = await makeRequest("register", {
+        username: "psvenk",
+        password: "password123",
+    });
+    return ctx.json(response);
+});
+
+app.get("/login", async (ctx) => {
+    const response = await makeRequest("login", {
+        username: "psvenk",
+        password: "password123",
+    });
+    return ctx.json(response);
+});
+
+/*
 app.post("/users", async (ctx) => {
     const { user: { username, email, password } } = await ctx.req.json();
     // const response = await api.request({
@@ -59,6 +76,7 @@ app.get("/user", async (ctx) => {
     const response = await makeRequest("get_user", { token });
     return ctx.json(response);
 });
+*/
 
 app.post("*", async (ctx) => {
     console.dir(ctx.req, { depth: null });
