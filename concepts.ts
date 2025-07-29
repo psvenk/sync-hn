@@ -46,7 +46,7 @@ export class User {
   ) {}
 
   private createUserNode(userId: string) {
-    return namedNode(`${this.conceptIRI}user/${userId}`);
+    return namedNode(userId);
   }
 
   private createPredicate(property: string) {
@@ -144,7 +144,7 @@ export class PasswordAuthentication {
   ) {}
 
   private createUserNode(userId: string) {
-    return namedNode(`${this.conceptIRI}user/${userId}`);
+    return namedNode(userId);
   }
 
   private createPredicate(property: string) {
@@ -245,11 +245,11 @@ export class Session {
   ) {}
 
   private createSessionNode(sessionId: string) {
-    return namedNode(`${this.conceptIRI}session/${sessionId}`);
+    return namedNode(sessionId);
   }
 
   private createUserNode(userId: string) {
-    return namedNode(`${this.conceptIRI}user/${userId}`);
+    return namedNode(userId);
   }
 
   private createPredicate(property: string) {
@@ -319,11 +319,11 @@ export class Post {
   ) {}
 
   private createPostNode(postId: string) {
-    return namedNode(`${this.conceptIRI}post/${postId}`);
+    return namedNode(postId);
   }
 
   private createUserNode(userId: string) {
-    return namedNode(`${this.conceptIRI}user/${userId}`);
+    return namedNode(userId);
   }
 
   private createPredicate(property: string) {
@@ -431,15 +431,15 @@ export class Comment {
   ) {}
 
   private createCommentNode(commentId: string) {
-    return namedNode(`${this.conceptIRI}comment/${commentId}`);
+    return namedNode(commentId);
   }
 
   private createUserNode(userId: string) {
-    return namedNode(`${this.conceptIRI}user/${userId}`);
+    return namedNode(userId);
   }
 
   private createPostNode(postId: string) {
-    return namedNode(`${this.conceptIRI}post/${postId}`);
+    return namedNode(postId);
   }
 
   private createPredicate(property: string) {
@@ -549,15 +549,15 @@ export class Vote {
   ) {}
 
   private createVoteNode(voteId: string) {
-    return namedNode(`${this.conceptIRI}vote/${voteId}`);
+    return namedNode(voteId);
   }
 
   private createUserNode(userId: string) {
-    return namedNode(`${this.conceptIRI}user/${userId}`);
+    return namedNode(userId);
   }
 
   private createCommentNode(commentId: string) {
-    return namedNode(`${this.conceptIRI}comment/${commentId}`);
+    return namedNode(commentId);
   }
 
   private createPredicate(property: string) {
@@ -676,7 +676,7 @@ export class Karma {
   ) {}
 
   private createUserNode(userId: string) {
-    return namedNode(`${this.conceptIRI}user/${userId}`);
+    return namedNode(userId);
   }
 
   private createPredicate(property: string) {
@@ -739,7 +739,7 @@ export class Theme {
   ) {}
 
   private createUserNode(userId: string) {
-    return namedNode(`${this.conceptIRI}user/${userId}`);
+    return namedNode(userId);
   }
 
   private createPredicate(property: string) {

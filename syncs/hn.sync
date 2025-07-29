@@ -94,13 +94,13 @@ then { Session/create: [ user: ?user ; expiry: ?expiry ] }
 sync UserLoginResponse
 when {
     Web/request: [ method: "login" ; username: ?username ] => [ request: ?request ]
-    Session/create: [ user: ?user ] => []
+    Session/create: [] => [ session: ?session ]
 }
 then { 
     Web/respond: [ 
         request: ?request ; 
-        body: [ user: [ username: ?username ] ; loggedIn: "true" ] ; 
-        # session: ?session ;
+        body: [ user: [ username: ?username ] ; loggedIn: "true" ; session: ?session ] ; 
+        session: ?session ;
         code: 200 
     ]
 }

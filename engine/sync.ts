@@ -364,7 +364,7 @@ WHERE { }
         const record = { concept, name, input, output: out, flow };
         // console.log(record);
         await this.called(record);
-        // this.check();
+        this.check();
     }
     removeIds(obj: jsonld.JsonLdDocument): jsonld.JsonLdDocument {
         if (Array.isArray(obj)) {
